@@ -387,18 +387,55 @@ impl MdbxEnv {
             )))
         })?;
 
-        let mut builder = Database::<NoWriteMap>::new();
-        builder.set_max_tables(DEFAULT_MAX_TABLES);
-        builder.set_geometry(libmdbx::Geometry {
-            size: Some(initial_bytes..max_bytes),
-            growth_step: Some(growth_step_bytes as isize),
-            ..Default::default()
-        });
-        builder.set_flags(DatabaseFlags {
-            mode: Mode::ReadWrite { sync_mode },
-            ..Default::default()
-        });
-        let db = builder.open(path).map_err(map_mdbx_error)?;
+        let open = || {
+            let mut builder = Database::<NoWriteMap>::new();
+            builder.set_max_tables(DEFAULT_MAX_TABLES);
+            builder.set_geometry(libmdbx::Geometry {
+                size: Some(initial_bytes..max_bytes),
+                growth_step: Some(growth_step_bytes as isize),
+                ..Default::default()
+            });
+            builder.set_flags(DatabaseFlags {
+                mode: Mode::ReadWrite { sync_mode },
+                ..Default::default()
+            });
+            builder.open(path).map_err(map_mdbx_error)
+        };
+        let applied_map = |db: &Database<NoWriteMap>| {
+            db.info().map(|i| i.map_size()).unwrap_or(0)
+        };
+        // libmdbx may align the ceiling; only a clearly smaller map means
+        // the requested geometry was not applied.
+        let wanted = max_bytes - max_bytes / 16;
+        let mut db = open()?;
+        // libmdbx keeps the geometry stored in the file when it has to
+        // recover a non-steady meta (a crash under `safenosync`): the env
+        // opens with the old pinned map and the next write past it fails
+        // with MDBX_MAP_FULL (m1 and m5, 2026-11-27). Closing the env
+        // writes a steady meta, and the next open applies the geometry.
+        if applied_map(&db) < wanted {
+            let before = applied_map(&db);
+            drop(db);
+            db = open()?;
+            let after = applied_map(&db);
+            if after < wanted {
+                warn!(
+                    "kvdb_mdbx: {} kept a {} MB map although {} MB was \
+                     requested; writes past it will fail with MDBX_MAP_FULL",
+                    path.display(),
+                    after / (1024 * 1024),
+                    max_bytes / (1024 * 1024)
+                );
+            } else {
+                info!(
+                    "kvdb_mdbx: {} reopened to apply its geometry \
+                     (map {} MB -> {} MB)",
+                    path.display(),
+                    before / (1024 * 1024),
+                    after / (1024 * 1024)
+                );
+            }
+        }
         let env = Arc::new(Self { db });
         rw_stats::register_env(&env);
         Ok(env)
@@ -2096,6 +2133,10 @@ mod tests {
             4 * 1024 * 1024,
         )
         .unwrap();
+        assert!(
+            env.db.info().unwrap().map_size() >= 240 * 1024 * 1024,
+            "growth geometry not applied on reopen"
+        );
         let col = KvdbMdbx::with_column(env, 0);
         for i in [0u32, written / 2, written - 1] {
             assert_eq!(col.get(&i.to_be_bytes()).unwrap().as_deref(), Some(&value[..]));

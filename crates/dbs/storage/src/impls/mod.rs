@@ -48,8 +48,9 @@ pub mod defaults {
     /// MPT, so setting this to 4 allows to access two states at the same
     /// time.
     pub const DEFAULT_MAX_OPEN_MPT: u32 = 4;
-    /// Default MDBX map size in MB to avoid hard failures at large state sizes.
-    pub const DEFAULT_MDBX_MAP_SIZE_MB: u64 = 65_536;
+    /// Ceiling of the growth-enabled hot MDBX map (1 TB). It reserves
+    /// address space only; the file grows on demand.
+    pub const DEFAULT_MDBX_MAP_SIZE_MB: u64 = 1_048_576;
     /// `safenosync` auto-sync thresholds: make a steady (fsynced) point
     /// once this much data or this much time is unsynced. Without any
     /// threshold libmdbx makes a steady point whenever its page allocator
@@ -74,9 +75,10 @@ pub mod defaults {
     /// fresh node doesn't over-commit disk — MDBX allocates on
     /// demand within the [`initial`, `max`] range.
     pub const DEFAULT_SNAPSHOT_MDBX_INITIAL_MB: u64 = 1_024;
-    /// Ceiling the snapshot env can grow toward. Archives should
-    /// override this in `hydra.toml`.
-    pub const DEFAULT_SNAPSHOT_MDBX_MAX_MB: u64 = 32_768;
+    /// Ceiling the snapshot env can grow toward (1 TB). It reserves
+    /// address space only; 32 GB was nearly full on the fleet at ~4.2M
+    /// epochs (24–26 GB used, 2026-11-27).
+    pub const DEFAULT_SNAPSHOT_MDBX_MAX_MB: u64 = 1_048_576;
     /// Growth step. Larger → fewer file-growth syscalls at write
     /// bursts; smaller → less slack between grows.
     pub const DEFAULT_SNAPSHOT_MDBX_GROWTH_STEP_MB: u64 = 2_048;

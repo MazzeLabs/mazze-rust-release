@@ -2081,13 +2081,20 @@ impl<'a> NetworkContextTrait for NetworkContext<'a> {
         Ok(())
     }
 
-    fn dispatch_work(&self, work_type: HandlerWorkType) {
-        self.io
-            .message(NetworkIoMessage::DispatchWork {
-                protocol: self.protocol,
-                work_type,
-            })
-            .expect("Error sending network IO message");
+    fn dispatch_work(&self, work_type: HandlerWorkType) -> bool {
+        // A full event-loop channel used to panic here and take the whole
+        // node down (m5, 2026-11-14). Report it and let the caller drop
+        // the work instead.
+        match self.io.message(NetworkIoMessage::DispatchWork {
+            protocol: self.protocol,
+            work_type,
+        }) {
+            Ok(()) => true,
+            Err(e) => {
+                warn!("Error sending network IO message: {:?}", e);
+                false
+            }
+        }
     }
 
     fn insert_peer_node_tag(&self, peer: NodeId, key: &str, value: &str) {

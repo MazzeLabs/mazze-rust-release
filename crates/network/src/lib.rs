@@ -320,7 +320,10 @@ pub trait NetworkContext {
         &self, token: TimerToken, delay: Duration,
     ) -> Result<(), Error>;
 
-    fn dispatch_work(&self, work_type: HandlerWorkType);
+    /// Queue `work_type` for `on_work_dispatch`. Returns false when the IO
+    /// event loop could not take the message (e.g. its channel is full);
+    /// the caller must then drop the work it meant to schedule.
+    fn dispatch_work(&self, work_type: HandlerWorkType) -> bool;
 
     fn insert_peer_node_tag(&self, peer: NodeId, key: &str, value: &str);
 

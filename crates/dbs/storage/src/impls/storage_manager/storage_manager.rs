@@ -334,14 +334,23 @@ impl StorageManager {
                 .saturating_mul(1024 * 1024)
                 as usize;
             let sync_mode = cfg.sync_mode.to_libmdbx();
+            // Growth-enabled: `map_size_mb` is the ceiling, not a pinned
+            // size. A pinned 64 GB map filled up on the archives
+            // (2026-11-25, MDBX_MAP_FULL) and killed them; with growth
+            // the ceiling only reserves address space, and the file grows
+            // on demand in HOT_GROWTH_STEP_BYTES steps.
+            const HOT_INITIAL_BYTES: usize = 4096 * 1024 * 1024;
+            const HOT_GROWTH_STEP_BYTES: usize = 1024 * 1024 * 1024;
             let env =
-                crate::impls::storage_db::kvdb_mdbx::MdbxEnv::open_with_map_size_and_sync(
+                crate::impls::storage_db::kvdb_mdbx::MdbxEnv::open_with_geometry_and_sync(
                     &mdbx_dir,
+                    HOT_INITIAL_BYTES.min(map_size_bytes),
                     map_size_bytes,
+                    HOT_GROWTH_STEP_BYTES,
                     sync_mode,
                 )?;
             info!(
-                "Opened MDBX hot tier at {} (map_size={} MB, sync_mode={:?})",
+                "Opened MDBX hot tier at {} (max map_size={} MB, sync_mode={:?})",
                 mdbx_dir.display(),
                 map_size_bytes / (1024 * 1024),
                 cfg.sync_mode

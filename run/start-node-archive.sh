@@ -77,7 +77,8 @@ set_kv "get_logs_filter_max_block_number_range" "1000"
 
 # State DB: mdbx is the modern backend for archive workloads.
 set_kv "state_db_type"                        "\"mdbx\""
-set_kv "mdbx_map_size_mb"                     "65536"
+# mdbx_map_size_mb comes from hydra.toml (a hardcoded 65536 here kept the
+# archives on a 64 GB map until it filled up, 2026-11-25).
 set_kv "mdbx_max_readers"                     "2048"
 set_kv "mdbx_sync_mode"                       "\"relaxed\""
 

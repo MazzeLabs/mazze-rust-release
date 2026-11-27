@@ -2055,6 +2055,60 @@ mod tests {
         assert_eq!(col.get(b"k").unwrap().as_deref(), Some(&b"v"[..]));
     }
 
+    /// The fleet case of 2026-11-25: an env created with a pinned map
+    /// fills up (MDBX_MAP_FULL), then is reopened with a growth-enabled
+    /// geometry whose ceiling is higher and an initial size smaller
+    /// than the existing file. The old data must survive and new
+    /// writes must succeed.
+    #[test]
+    fn full_pinned_env_reopens_with_growth() {
+        let dir = tempfile::Builder::new()
+            .prefix("kvdb_mdbx_pinned_to_growth")
+            .tempdir()
+            .unwrap();
+        let value = vec![7u8; 4096];
+        let mut written = 0u32;
+        {
+            let env =
+                MdbxEnv::open_with_map_size(dir.path(), 16 * 1024 * 1024)
+                    .unwrap();
+            let col = KvdbMdbx::with_column(env, 0);
+            loop {
+                match col.put(&written.to_be_bytes(), &value) {
+                    Ok(_) => written += 1,
+                    Err(e) => {
+                        assert!(
+                            format!("{:?}", e).contains("MAP_FULL"),
+                            "unexpected error: {:?}",
+                            e
+                        );
+                        break;
+                    }
+                }
+                assert!(written < 100_000, "pinned map never filled");
+            }
+        }
+        assert!(written > 100);
+        let env = MdbxEnv::open_with_geometry(
+            dir.path(),
+            4 * 1024 * 1024,   // initial below the existing file size
+            256 * 1024 * 1024, // higher ceiling
+            4 * 1024 * 1024,
+        )
+        .unwrap();
+        let col = KvdbMdbx::with_column(env, 0);
+        for i in [0u32, written / 2, written - 1] {
+            assert_eq!(col.get(&i.to_be_bytes()).unwrap().as_deref(), Some(&value[..]));
+        }
+        for i in written..written * 3 {
+            col.put(&i.to_be_bytes(), &value).unwrap();
+        }
+        assert_eq!(
+            col.get(&(written * 3 - 1).to_be_bytes()).unwrap().as_deref(),
+            Some(&value[..])
+        );
+    }
+
     /// `first_in_range` on an empty column returns `None` without
     /// materializing any keys. `NotFound` on the column open path
     /// (no writes yet) is handled explicitly.

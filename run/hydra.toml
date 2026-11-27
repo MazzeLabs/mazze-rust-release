@@ -516,7 +516,10 @@ state_db_type = "mdbx"
 
 # Additional MDBX parameters. Only in effect when `state_db_type = "mdbx"`.
 #
-mdbx_map_size_mb = 65536
+# Ceiling for the state DB file, in MB. The file grows on demand up to it;
+# the value only reserves address space. 64 GB was too small (archives hit
+# MDBX_MAP_FULL at ~4.1M epochs).
+mdbx_map_size_mb = 1048576
 # MDBX commit durability tier.
 #   durable     — fsync every commit (libmdbx default; safest, slowest)
 #   nometasync  — sync data pages, defer meta fsync (~2x throughput)

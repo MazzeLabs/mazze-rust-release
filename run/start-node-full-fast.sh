@@ -80,7 +80,8 @@ set_kv "request_block_with_public"            "true"
 
 # Storage
 set_kv "state_db_type"                        "\"mdbx\""
-set_kv "mdbx_map_size_mb"                     "65536"
+# mdbx_map_size_mb comes from hydra.toml (a hardcoded 65536 here kept the
+# archives on a 64 GB map until it filled up, 2026-11-25).
 set_kv "mdbx_max_readers"                     "1024"
 set_kv "mdbx_sync_mode"                       "\"relaxed\""
 

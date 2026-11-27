@@ -227,6 +227,19 @@ impl<T: TaskSize> AsyncTaskQueue<T> {
             return;
         }
 
+        // Each queued task is popped by exactly one dispatched work item, so
+        // a task whose work item cannot be sent must not be queued: it would
+        // sit in the queue forever and eat its capacity. Drop it like a
+        // queue-full task; the request path fetches it again.
+        if !io.dispatch_work(self.work_type) {
+            debug!(
+                "AsyncTaskQueue: event loop busy, dropping task (size={}, cnt={})",
+                incoming,
+                task.count()
+            );
+            return;
+        }
+
         inner.size += incoming;
         // Compute moving average.
         if task.count() != 0 {
@@ -234,7 +247,6 @@ impl<T: TaskSize> AsyncTaskQueue<T> {
                 * (incoming / task.count()) as f64
                 + (1.0 - self.alpha) * inner.moving_average;
         }
-        io.dispatch_work(self.work_type);
         inner.tasks.push_back((task, incoming));
         trace!(
             "AsyncTaskQueue dispatch: size={} average={}",
